@@ -28,7 +28,17 @@ header p{margin:0;max-width:66ch;font-size:17px;opacity:.92}
 .score small{font-size:15px;color:var(--mut);font-weight:700}
 .lead{font-size:17px;margin:10px 0 0;padding:12px 14px;border-radius:14px;background:light-dark(#fff6d9,#2a3a22)}
 canvas{display:block;width:100%}
-#cTime{height:250px}#cLife{height:210px}#cMoney{height:140px}#cDots{height:280px}#cProg{height:200px}
+#cTime{height:250px}#cLife{height:210px}#cMoney{height:150px}#cIn{height:190px}
+.mwrap{position:relative}
+#mTip{position:absolute;top:0;z-index:2;pointer-events:none;background:var(--cink);color:var(--card);border-radius:12px;padding:8px 12px;font-size:14px;line-height:1.4;max-width:250px;box-shadow:0 6px 18px rgba(0,0,0,.25)}
+#mTip b{display:block;font-size:15px}
+.why{margin:10px 0 0;font-size:16px}
+.flow{display:grid;grid-template-columns:96px minmax(0,1fr);gap:6px 12px;align-items:center;font-weight:700;font-size:15px;margin-bottom:8px}
+.fbar{display:flex;height:26px;border-radius:8px;overflow:hidden;background:var(--line)}
+.fbar span{min-width:0}
+.chips{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:14px;margin:0 0 10px 108px}
+.chips i{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+@media(max-width:600px){.chips{margin-left:0}}#cDots{height:280px}#cProg{height:200px}
 .panel{display:grid;gap:16px;align-content:start}
 .panel h3{margin:0 0 6px}
 .seg{display:flex;flex-wrap:wrap;gap:6px}
@@ -82,8 +92,14 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-of
       <div class="legend" id="legend"></div>
       <h3>How that life goes, on average over 40 lives</h3>
       <canvas id="cLife" aria-label="Happiness, health and relationships by age"></canvas>
-      <h3>Money (typical savings)</h3>
-      <canvas id="cMoney" aria-label="Typical savings by age"></canvas>
+      <h3>Money (typical savings) · tap or hover to see any year</h3>
+      <div class="mwrap"><canvas id="cMoney" aria-label="Typical savings by age"></canvas><div id="mTip" hidden></div></div>
+      <p class="why" id="mWhy"></p>
+      <h3>Where its money came from each year, at each age</h3>
+      <canvas id="cIn" aria-label="Average yearly money coming in, by source and age"></canvas>
+      <div class="legend" id="inLegend"></div>
+      <h3>Over a whole life (average)</h3>
+      <div id="mLife"></div>
     </section>
 
     <aside class="card panel">
@@ -116,7 +132,7 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-of
       <canvas id="cProg"></canvas>
     </section>
     <section class="card">
-      <div class="hd"><h2>One life, year by year</h2><button class="go" id="liveBtn" disabled>Live one life</button></div>
+      <div class="hd"><h2>One life, year by year</h2><div class="seg"><button id="stPause" disabled>Pause</button><button class="go" id="liveBtn" disabled>Live one life</button></div></div>
       <p class="sub" id="stSub">Watch the best plan live a single life, with its own good and bad luck.</p>
       <div class="age"><b id="stAge">18</b><span id="stInfo">Not started</span></div>
       <div class="mix" id="stMix"></div>
@@ -162,7 +178,8 @@ function live(g,seed,rec){
   for(;age<=A1;age++){
     const st=stageOf(age),kid=age<18,t=split(g,st),[tS,tW,tB,tE,tF,tL]=t,sp=g[st*GL+NA],ev=[],load=tS+tW+tB;
     // skills and career
-    if(age===18)w+=1000;   // a little help from parents
+    let gift=0;
+    if(age===18){w+=1000;gift+=1000}   // a little help from parents
     skill+=14*tS*(1-skill/110)*(kid?1.1:age<30?1:.7)+3*tW*(1-skill/110);skill*=.99;
     exp+=Math.min(1,2*tW);
     const salary=(12000+skill*skill*11)*(1+.03*Math.min(exp,25)),x=2*tW;
@@ -181,17 +198,21 @@ function live(g,seed,rec){
     }
     // money
     const kidCost=kids.filter(k=>age-k<20).length*7000;
-    const net=kid?0:income+profit-9000-kidCost-tS*14000*(age<25?1:.7)-tB*6000;   // parents pay for children
+    const living=kid?0:9000,study=kid?0:tS*14000*(age<25?1:.7),bizc=kid?0:tB*6000;
+    const net=kid?0:income+profit-living-kidCost-study-bizc;   // parents pay for children
     const spend=kid?0:sp*Math.max(0,Math.max(0,net)*.9+(w>0?.04:.15)*w);   // debts must be paid back before spending
     w+=net-spend;
+    const w0=w;
     if(w>0){let ret=.055+.13*gs();if(r()<.06){ret=-.3;ev.push('Stock market crash')}w*=1+ret*.8}
     else w*=1.07;
-    if(age>=45&&age<=65&&r()<.02){w+=40000;ev.push('Received an inheritance')}
+    const inv=w-w0;
+    if(age>=45&&age<=65&&r()<.02){w+=40000;gift+=40000;ev.push('Received an inheritance')}
     let shock=0;
     if(w<-60000){w=-35000;biz=0;shock+=30;health-=8;ev.push('Went bankrupt')}
     // health
+    let ill=0;
     health+=12*tE*(1-health/105)-1-Math.max(0,age-35)*.055-25*Math.max(0,load-.6)+(spend>15000?1:0);
-    if(r()<(kid?.005:.02)+(100-health)/1000+Math.max(0,age-50)*.002){health-=15+r()*20;w-=3000;ev.push('Became seriously ill')}
+    if(r()<(kid?.005:.02)+(100-health)/1000+Math.max(0,age-50)*.002){health-=15+r()*20;if(!kid){w-=3000;ill=3000}ev.push('Became seriously ill')}
     health=Math.min(100,health);
     // relationships
     rel+=18*tF*(1-rel/105)-(kid?1.5:2.5)-(age>60?1:0);
@@ -205,7 +226,8 @@ function live(g,seed,rec){
     const die=health<=0||r()<.0004*Math.exp(.085*(age-30))*(1.6-health/100);
     health=Math.max(0,health);
     peak=Math.max(peak,w);sH+=h;sHe+=health;sR+=rel;
-    if(rec)ser.push({age,h,health,rel,w,inc:income+profit,ev,partner,kids:kids.length,t});
+    if(rec)ser.push({age,h,health,rel,w,inc:income+profit,ev,partner,kids:kids.length,t,
+      m:{job:kid?0:income,biz:kid?0:profit,inv,gift,living,kids:kidCost,study,bizc,fun:spend,ill}});
     if(die){if(rec)ev.push(`Died at ${age}`);break}
   }
   const c={money:clamp(25*Math.log10(1+Math.max(0,peak)/1000),0,100),happy:sH/YRS,health:sHe/YRS,love:sR/YRS};
@@ -217,11 +239,21 @@ function evalG(g,base,n){
   for(let i=0;i<n;i++){const o=live(g,base+i);for(const k in c)c[k]+=o.c[k]/n;age+=o.age/n}
   return{s:total(c),c,age};
 }
+const MIN=[['job','Job','#4f8cff'],['biz','Business','#f59e0b'],['inv','Investments','#1fa971'],['gift','Gifts & inheritance','#ec4899']];
+const MOUT=[['living','Living costs','#7b8794'],['kids','Children','#ec4899'],['study','Study fees','#4f8cff'],['bizc','Business costs','#f59e0b'],['fun','Fun & treats','#9b7bff'],['ill','Illness','#e5484d']];
+const MK=[...MIN,...MOUT].map(x=>x[0]);
 function curves(g){
-  const by=Array.from({length:YRS},()=>({h:0,he:0,r:0,n:0,w:[]}));
-  for(let i=0;i<VAL;i++)for(const y of live(g,1e6+i,true).ser){const b=by[y.age-A0];b.h+=y.h;b.he+=y.health;b.r+=y.rel;b.n++;b.w.push(y.w)}
+  const by=Array.from({length:YRS},()=>({h:0,he:0,r:0,n:0,w:[],m:Object.fromEntries(MK.map(k=>[k,0]))}));
+  const tot=Object.fromEntries(MK.map(k=>[k,0]));
+  for(let i=0;i<VAL;i++)for(const y of live(g,1e6+i,true).ser){
+    const b=by[y.age-A0];b.h+=y.h;b.he+=y.health;b.r+=y.rel;b.n++;b.w.push(y.w);
+    for(const k of MK){b.m[k]+=y.m[k];tot[k]+=y.m[k]/VAL}
+  }
   // ages that fewer than 1 in 10 lives reach are left off the charts: too few to average
-  return by.map(b=>{b.w.sort((p,q)=>p-q);const ok=b.n>=VAL/10;return{h:ok?b.h/b.n:null,he:ok?b.he/b.n:null,r:ok?b.r/b.n:null,w:ok?b.w[b.w.length>>1]:null,alive:b.n/VAL}});
+  const out=by.map(b=>{b.w.sort((p,q)=>p-q);const ok=b.n>=VAL/10;
+    return{h:ok?b.h/b.n:null,he:ok?b.he/b.n:null,r:ok?b.r/b.n:null,w:ok?b.w[b.w.length>>1]:null,alive:b.n/VAL,
+      m:ok?Object.fromEntries(MK.map(k=>[k,b.m[k]/b.n])):null}});
+  out.tot=tot;return out;
 }
 
 /* ---------- the learning: a genetic algorithm ---------- */
@@ -314,6 +346,52 @@ function drawMoney(){
   c.beginPath();let lx=L0;best.cur.forEach((d,i)=>{if(d.w==null)return;const x=X(A0+i);i?c.lineTo(x,Y(d.w)):c.moveTo(x,Y(d.w));lx=x});
   c.strokeStyle='#e0a800';c.lineWidth=3;c.stroke();c.lineTo(lx,Y(0));c.lineTo(L0,Y(0));c.closePath();c.globalAlpha=.18;c.fillStyle='#e0a800';c.fill();c.globalAlpha=1;
 }
+function drawIn(){
+  const [c,w,h]=setup($('cIn')),p=pal();
+  if(!best)return waiting(c,w,h,p);
+  const cols=STG.map(([a,b])=>{const ys=best.cur.slice(a,b+1).filter(d=>d.m);if(!ys.length)return null;
+    return MIN.map(([k])=>Math.max(0,ys.reduce((t,d)=>t+d.m[k],0)/ys.length))});
+  const mx=Math.max(1000,...cols.filter(Boolean).map(v=>v.reduce((a,b)=>a+b,0)));
+  const L0=50,top=8,bot=h-22,gap=w<500?3:5,cw=(w-L0-gap*(ST-1))/ST,Y=v=>bot-v/mx*(bot-top);
+  axes(c,w,h,p,[[money(mx),Y(mx)],[money(mx/2),Y(mx/2)],['£0',Y(0)]],0,L0);
+  cols.forEach((v,s)=>{
+    const x=L0+s*(cw+gap);c.fillStyle=p.mut;c.textAlign='center';c.font='12px Nunito,system-ui,sans-serif';
+    c.fillText(cw<46?String(STG[s][0]):SL[s],x+cw/2,h-8);c.textAlign='left';
+    if(!v)return;let y=bot;
+    v.forEach((a,i)=>{const hh=a/mx*(bot-top);c.fillStyle=MIN[i][2];c.fillRect(x,y-hh,cw,hh);y-=hh});
+    if(s<KID&&cw>30){c.fillStyle=p.mut;c.textAlign='center';c.fillText('child',x+cw/2,bot-10);c.textAlign='left'}
+  });
+}
+function moneyWords(){
+  if(!best)return'';
+  const T=best.cur.tot,inn=MIN.map(([k,l])=>[l,Math.max(0,T[k])]),sum=inn.reduce((a,b)=>a+b[1],0)||1;
+  inn.sort((a,b)=>b[1]-a[1]);
+  const adult=STG.map((_,s)=>s).filter(s=>s>=KID&&STG[s][0]<63&&best.cur[STG[s][0]].alive>=.25);   // working age, 18–62
+  const avg=i=>Math.round(adult.reduce((t,s)=>t+split(best.g,s)[i],0)/(adult.length||1)*100);
+  const how={Job:`between 18 and 62 it spent about ${avg(1)}% of its time working`+(avg(0)>=5?` and ${avg(0)}% studying, which raises pay`:''),
+    Business:`between 18 and 62 it spent about ${avg(2)}% of its time running a business`,
+    Investments:`it saved and invested, spending about ${Math.round(adult.reduce((t,s)=>t+best.g[s*GL+NA],0)/(adult.length||1)*100)}% of its spare money and keeping the rest`,
+    'Gifts & inheritance':'it got lucky with gifts and inheritances'};
+  const [a,b]=inn;
+  return`How it made its money: ${Math.round(a[1]/sum*100)}% of its money came from its ${a[0].toLowerCase()}, because ${how[a[0]]}. Next came its ${b[0].toLowerCase()} (${Math.round(b[1]/sum*100)}%), because ${how[b[0]]}.`;
+}
+function lifeBars(){
+  if(!best)return'<p class="sub">Appears after the first generation.</p>';
+  const T=best.cur.tot,i=MIN.map(x=>[...x,Math.max(0,T[x[0]])]),o=MOUT.map(x=>[...x,Math.max(0,T[x[0]])]);
+  const si=i.reduce((a,b)=>a+b[3],0),so=o.reduce((a,b)=>a+b[3],0),mx=Math.max(si,so)||1;
+  const row=(lab,arr,sum)=>`<div class="flow"><span>${lab} ${money(sum)}</span><div class="fbar">${arr.map(([k,l,c,v])=>`<span title="${l}: ${money(v)}" style="width:${v/mx*100}%;background:${c}"></span>`).join('')}</div></div>
+    <div class="chips">${arr.filter(x=>x[3]>=500).map(([k,l,c,v])=>`<span><i style="background:${c}"></i>${l} ${money(v)}</span>`).join('')}</div>`;
+  return row('Money in',i,si)+row('Money out',o,so);
+}
+function moneyTip(e){
+  const tip=$('mTip');if(!best){tip.hidden=true;return}
+  const el=$('cMoney'),rc=el.getBoundingClientRect(),x=e.clientX-rc.left,w=rc.width,L0=52;
+  const age=Math.round(A0+(x-L0)/(w-L0-8)*(A1-A0));
+  const d=best.cur[age];if(age<A0||age>A1||!d||d.w==null){tip.hidden=true;return}
+  const list=(defs)=>defs.filter(([k])=>Math.abs(d.m[k])>=500).map(([k,l])=>`${l} ${money(d.m[k])}`).join(', ')||'nothing';
+  tip.innerHTML=`<b>Age ${age} · savings ${money(d.w)}</b>${age<18?'A child: parents pay for everything.':`In: ${list(MIN)}<br>Out: ${list(MOUT)}`}`;
+  tip.hidden=false;tip.style.left=Math.min(Math.max(0,x-120),w-250)+'px';
+}
 function drawDots(){
   const [c,w,h]=setup($('cDots')),p=pal();
   const L0=26,top=8,bot=h-26,X=v=>L0+v/100*(w-L0-8),Y=v=>bot-v/100*(bot-top);
@@ -360,6 +438,9 @@ function summary(){
 const SPEEDS=[['Slow',30],['Normal',6],['Fast',1],['Max','max']];
 let speed=6,paused=false,tick=0,dirty=true;
 $('legend').innerHTML=ACT.map(([t,c])=>`<span><i style="background:${c}"></i>${t}</span>`).join('');
+$('inLegend').innerHTML=MIN.map(([,t,c])=>`<span><i style="background:${c}"></i>${t}</span>`).join('');
+$('cMoney').addEventListener('pointermove',moneyTip);$('cMoney').addEventListener('pointerdown',moneyTip);
+$('cMoney').addEventListener('pointerleave',()=>$('mTip').hidden=true);
 $('speeds').innerHTML=SPEEDS.map(([t,v])=>`<button data-v="${v}">${t}</button>`).join('');
 $('presets').innerHTML=PRESETS.map(([t],i)=>`<button data-i="${i}">${t}</button>`).join('');
 $('sliders').innerHTML=STAT.map(([k,t])=>`<label class="sl" for="w-${k}"><span>${t}</span><input type="range" id="w-${k}" min="0" max="10" step="1"><output id="o-${k}"></output></label>`).join('');
@@ -383,13 +464,14 @@ function render(){
   $('sAge').textContent=best?Math.round(best.age):'–';$('sSince').textContent=since;
   $('parts').innerHTML=best?barsHTML(STAT.map(([k,t,col])=>[t,best.c[k],col])):'<p class="sub">Appears after the first generation.</p>';
   $('liveBtn').disabled=!best;
-  drawTime();drawLife();drawMoney();drawDots();drawProg();
+  $('mWhy').textContent=moneyWords();$('mLife').innerHTML=lifeBars();
+  drawTime();drawLife();drawMoney();drawIn();drawDots();drawProg();
 }
 
 /* ---------- one life, year by year ---------- */
 let story=null,stT=0;
 $('liveBtn').addEventListener('click',()=>{
-  const seed=(Math.random()*1e9)|0;story={ser:live(best.g,seed,true).ser,i:0,score:live(best.g,seed).score};
+  const seed=(Math.random()*1e9)|0;story={ser:live(best.g,seed,true).ser,i:0,score:live(best.g,seed).score,paused:false};
   $('feed').innerHTML='';stT=0;showYear();
 });
 function showYear(){
@@ -402,7 +484,14 @@ function showYear(){
   const end=story.i===story.ser.length-1;
   $('stSub').textContent=end?`Life over at ${y.age}. This life scored ${story.score.toFixed(1)} out of 100. Luck changes every life, so try again.`:'Living the best plan, one year at a time…';
   $('liveBtn').textContent=end?'Live another life':'Restart';
+  stCtl();
 }
+function stCtl(){
+  const y=story.ser[story.i],end=story.i===story.ser.length-1;
+  $('stPause').disabled=end;$('stPause').textContent=story.paused?'Resume':'Pause';
+  if(!end)$('stSub').textContent=story.paused?`Paused at age ${y.age}. Press Resume to carry on.`:'Living the best plan, one year at a time…';
+}
+$('stPause').addEventListener('click',()=>{if(!story)return;story.paused=!story.paused;stCtl()});
 
 const mq=matchMedia('(prefers-color-scheme: dark)');
 mq.addEventListener('change',()=>dirty=true);
@@ -415,7 +504,7 @@ function frame(now){
     if(speed==='max'){const t0=performance.now();do generation();while(performance.now()-t0<25);dirty=true}
     else if(++tick>=speed){tick=0;generation();dirty=true}
   }
-  if(story&&story.i<story.ser.length-1){stT+=now-prevT;if(stT>450){stT=0;story.i++;showYear()}}
+  if(story&&!story.paused&&story.i<story.ser.length-1){stT+=now-prevT;if(stT>450){stT=0;story.i++;showYear()}}
   prevT=now;
   if(dirty){render();dirty=false}
   requestAnimationFrame(frame);
