@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>AI learns the best life</title>
-<meta name="claude:search" content="A life simulator where an AI teaches itself the most successful way to live. Sixty AI people live from 18 to 80 again and again, choosing how much to study, work, run a business, exercise, see friends and have fun, while random life events happen. A genetic algorithm keeps the best life plans and evolves them, with charts of the best life, a scatter of every life and a year-by-year life story.">
+<meta name="claude:search" content="A life simulator where an AI teaches itself the most successful way to live. Sixty AI people live from birth to 100 again and again, choosing how much to study, work, run a business, exercise, see friends and have fun, while random life events happen. A genetic algorithm keeps the best life plans and evolves them, with charts of the best life, a scatter of every life and a year-by-year life story.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800;900&display=swap" rel="stylesheet">
 <style>
@@ -61,13 +61,15 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-of
 .steps{list-style:none;padding:0;margin:0;display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr))}
 .steps li{background:rgba(0,0,0,.18);border-radius:16px;padding:16px}
 .steps b{display:block;font-size:20px;margin-bottom:4px}
+.legend{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:8px;font-size:14px;font-weight:700}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:5px;vertical-align:-1px}
 .note{margin:16px 0 48px;max-width:72ch;opacity:.88;font-size:15px}
 </style>
 </head>
 <body>
 <header class="wrap">
   <h1>AI learns the best life</h1>
-  <p>60 AI people live from age 18 to 80, over and over. After each generation the best life plans are kept, mixed and tweaked, and the AI tries again until it finds the life that scores highest.</p>
+  <p>60 AI people live from birth to age 100, over and over. After each generation the best life plans are kept, mixed and tweaked, and the AI tries again until it finds the life that scores highest.</p>
 </header>
 
 <main class="wrap">
@@ -75,8 +77,9 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-of
     <section class="card">
       <div class="hd"><h2>The best life found so far</h2><div class="score" id="bScore">–<small> / 100</small></div></div>
       <p class="lead" id="summary" aria-live="polite">Generation 1: every AI person is choosing completely at random.</p>
-      <h3>How it spends its time at each age</h3>
+      <h3>How it spends its time at each age (children can't work or run a business)</h3>
       <canvas id="cTime" aria-label="Stacked bars showing time spent on each activity per age band"></canvas>
+      <div class="legend" id="legend"></div>
       <h3>How that life goes, on average over 40 lives</h3>
       <canvas id="cLife" aria-label="Happiness, health and relationships by age"></canvas>
       <h3>Money (typical savings)</h3>
@@ -126,8 +129,8 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-of
 <section class="wrap how">
   <h2>How the AI learns</h2>
   <ol class="steps">
-    <li><b>A life plan</b>Each AI person has a plan: how to split their time between study, work, business, exercise, friends and fun, and how much money to spend, at every stage of life.</li>
-    <li><b>Live it</b>Each plan is lived 6 times, because luck matters: job losses, illness, market crashes, love, babies and lucky breaks all happen at random.</li>
+    <li><b>A life plan</b>Each AI person has a plan: how to split their time between study, work, business, exercise, friends and fun, and how much money to spend, at every stage of life from childhood to 100.</li>
+    <li><b>Live it</b>Each plan is lived 6 times, because luck matters: childhood illness, job losses, market crashes, love, babies and lucky breaks all happen at random.</li>
     <li><b>Score it</b>Every life gets a success score from money, happiness, health and relationships, mixed using the sliders.</li>
     <li><b>Evolve</b>The best plans survive. New plans mix two good ones and tweak them a little. Repeat for hundreds of generations.</li>
   </ol>
@@ -138,27 +141,29 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-of
 {
 const ACT=[['Study','#4f8cff'],['Work','#7b8794'],['Business','#f59e0b'],['Exercise','#1fa971'],['Friends & family','#ec4899'],['Fun','#9b7bff']];
 const STAT=[['money','Money','#e0a800'],['happy','Happiness','#ff7a45'],['health','Health','#1fa971'],['love','Relationships','#ec4899']];
-const NA=6,GL=7,ST=7,LEN=ST*GL,POP=60,ELITE=4,LIVES=6,VAL=40,A0=18,A1=80,YRS=63;
-const SL=['18–26','27–35','36–44','45–53','54–62','63–71','72–80'];
+const STG=[[0,9],[10,17],[18,26],[27,35],[36,44],[45,53],[54,62],[63,71],[72,80],[81,90],[91,100]];
+const NA=6,GL=7,ST=STG.length,LEN=ST*GL,POP=60,ELITE=4,LIVES=6,VAL=40,A0=0,A1=100,YRS=101,KID=2;
+const SL=STG.map(([a,b])=>`${a}–${b}`),stageOf=a=>STG.findIndex(([x,y])=>a>=x&&a<=y);
 const PRESETS=[['Balanced',{money:3,happy:4,health:2,love:3}],['Money only',{money:10,happy:0,health:0,love:0}],['Happiness only',{money:0,happy:10,health:0,love:0}]];
 const $=id=>document.getElementById(id);
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const gauss=()=>Math.sqrt(-2*Math.log(1-Math.random()))*Math.cos(6.2832*Math.random());
 const money=v=>{const a=Math.abs(v),s=v<0?'-£':'£';return a>=1e6?s+(a/1e6).toFixed(1)+'M':a>=1e3?s+Math.round(a/1e3)+'k':s+Math.round(a)};
 function rng(a){return()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
-function split(g,s){const o=g.slice(s*GL,s*GL+NA).map(x=>x*x+1e-4),t=o.reduce((a,b)=>a+b);return o.map(x=>x/t)}
+function split(g,s){const o=g.slice(s*GL,s*GL+NA).map(x=>x*x+1e-4);if(s<KID)o[1]=o[2]=0;const t=o.reduce((a,b)=>a+b);return o.map(x=>x/t)}
 
 let W={...PRESETS[0][1]};
 
 /* ---------- the simulated world: one life from 18 to 80 ---------- */
 function live(g,seed,rec){
   const r=rng(seed),gs=()=>Math.sqrt(-2*Math.log(1-r()))*Math.cos(6.2832*r());
-  let w=1000,skill=10,exp=0,health=85,rel=50,biz=0,partner=false,kids=[],peak=1000,sH=0,sHe=0,sR=0,age=A0;
+  let w=0,skill=0,exp=0,health=90,rel=60,biz=0,partner=false,kids=[],peak=1000,sH=0,sHe=0,sR=0,age=A0;
   const ser=rec?[]:null;
   for(;age<=A1;age++){
-    const st=Math.min(ST-1,((age-A0)/9)|0),t=split(g,st),[tS,tW,tB,tE,tF,tL]=t,sp=g[st*GL+NA],ev=[],load=tS+tW+tB;
+    const st=stageOf(age),kid=age<18,t=split(g,st),[tS,tW,tB,tE,tF,tL]=t,sp=g[st*GL+NA],ev=[],load=tS+tW+tB;
     // skills and career
-    skill+=14*tS*(1-skill/110)*(age<30?1:.7)+3*tW*(1-skill/110);skill*=.99;
+    if(age===18)w+=1000;   // a little help from parents
+    skill+=14*tS*(1-skill/110)*(kid?1.1:age<30?1:.7)+3*tW*(1-skill/110);skill*=.99;
     exp+=Math.min(1,2*tW);
     const salary=(12000+skill*skill*11)*(1+.03*Math.min(exp,25)),x=2*tW;
     let income=salary*(x<1?x:1+(x-1)*.5);
@@ -176,8 +181,8 @@ function live(g,seed,rec){
     }
     // money
     const kidCost=kids.filter(k=>age-k<20).length*7000;
-    const net=income+profit-9000-kidCost-tS*14000*(age<25?1:.7)-tB*6000;
-    const spend=sp*Math.max(0,Math.max(0,net)*.9+(w>0?.04:.15)*w);   // debts must be paid back before spending
+    const net=kid?0:income+profit-9000-kidCost-tS*14000*(age<25?1:.7)-tB*6000;   // parents pay for children
+    const spend=kid?0:sp*Math.max(0,Math.max(0,net)*.9+(w>0?.04:.15)*w);   // debts must be paid back before spending
     w+=net-spend;
     if(w>0){let ret=.055+.13*gs();if(r()<.06){ret=-.3;ev.push('Stock market crash')}w*=1+ret*.8}
     else w*=1.07;
@@ -185,17 +190,17 @@ function live(g,seed,rec){
     let shock=0;
     if(w<-60000){w=-35000;biz=0;shock+=30;health-=8;ev.push('Went bankrupt')}
     // health
-    health+=12*tE*(1-health/105)-1-Math.max(0,age-35)*.08-25*Math.max(0,load-.6)+(spend>15000?1:0);
-    if(r()<.02+(100-health)/1000+Math.max(0,age-50)*.002){health-=15+r()*20;w-=3000;ev.push('Became seriously ill')}
+    health+=12*tE*(1-health/105)-1-Math.max(0,age-35)*.055-25*Math.max(0,load-.6)+(spend>15000?1:0);
+    if(r()<(kid?.005:.02)+(100-health)/1000+Math.max(0,age-50)*.002){health-=15+r()*20;w-=3000;ev.push('Became seriously ill')}
     health=Math.min(100,health);
     // relationships
-    rel+=18*tF*(1-rel/105)-2.5-(age>60?1:0);
-    if(!partner&&rel>45&&r()<.12){partner=true;ev.push('Met a partner')}
+    rel+=18*tF*(1-rel/105)-(kid?1.5:2.5)-(age>60?1:0);
+    if(!kid&&!partner&&rel>45&&r()<.12){partner=true;ev.push('Met a partner')}
     else if(partner&&rel<30&&r()<.3){partner=false;shock+=10;ev.push('Relationship ended')}
     if(partner&&age<44&&kids.length<3&&r()<.1){kids.push(age);ev.push('Had a baby')}
     rel=clamp(rel,0,100);
     // happiness
-    const h=clamp(10+.2*health+.35*rel+40*Math.min(tL,.35)+7*Math.log10(1+spend/3000)+(partner?10:0)+kids.length*3
+    const h=clamp(10+.2*health+.35*rel+40*Math.min(tL,.35)+7*Math.log10(1+(kid?4000:spend)/3000)+(partner?10:0)+kids.length*3
       -45*Math.max(0,load-.55)-(w<0?Math.min(15,-w/4000):0)-shock,0,100);
     const die=health<=0||r()<.0004*Math.exp(.085*(age-30))*(1.6-health/100);
     health=Math.max(0,health);
@@ -215,7 +220,8 @@ function evalG(g,base,n){
 function curves(g){
   const by=Array.from({length:YRS},()=>({h:0,he:0,r:0,n:0,w:[]}));
   for(let i=0;i<VAL;i++)for(const y of live(g,1e6+i,true).ser){const b=by[y.age-A0];b.h+=y.h;b.he+=y.health;b.r+=y.rel;b.n++;b.w.push(y.w)}
-  return by.map(b=>{b.w.sort((p,q)=>p-q);return{h:b.n?b.h/b.n:null,he:b.n?b.he/b.n:null,r:b.n?b.r/b.n:null,w:b.n?b.w[b.w.length>>1]:null,alive:b.n/VAL}});
+  // ages that fewer than 1 in 10 lives reach are left off the charts: too few to average
+  return by.map(b=>{b.w.sort((p,q)=>p-q);const ok=b.n>=VAL/10;return{h:ok?b.h/b.n:null,he:ok?b.he/b.n:null,r:ok?b.r/b.n:null,w:ok?b.w[b.w.length>>1]:null,alive:b.n/VAL}});
 }
 
 /* ---------- the learning: a genetic algorithm ---------- */
@@ -265,7 +271,7 @@ function waiting(c,w,h,p){c.fillStyle=p.mut;c.textAlign='center';c.fillText('Wai
 function drawTime(){
   const [c,w,h]=setup($('cTime')),p=pal();
   if(!best)return waiting(c,w,h,p);
-  const gap=6,cw=(w-gap*(ST-1))/ST,top=4,bot=h-40;
+  const gap=w<500?3:5,cw=(w-gap*(ST-1))/ST,top=4,bot=h-40;
   for(let s=0;s<ST;s++){
     const t=split(best.g,s),x=s*(cw+gap);let y=top;
     t.forEach((v,i)=>{
@@ -274,8 +280,8 @@ function drawTime(){
         const lab=cw>88?`${ACT[i][0]} ${Math.round(v*100)}%`:`${ACT[i][0].split(' ')[0]}`;c.fillText(lab,x+5,y+hh/2,cw-8)}
       y+=hh;
     });
-    c.font='700 13px Nunito,system-ui,sans-serif';c.fillStyle=p.ink;c.textAlign='center';c.fillText(SL[s],x+cw/2,bot+12);
-    c.font='12px Nunito,system-ui,sans-serif';c.fillStyle=p.mut;c.fillText(`spends ${Math.round(best.g[s*GL+NA]*100)}%`,x+cw/2,bot+29,cw);c.textAlign='left';
+    c.font='700 13px Nunito,system-ui,sans-serif';c.fillStyle=p.ink;c.textAlign='center';c.fillText(cw<46?String(STG[s][0]):SL[s],x+cw/2,bot+12);
+    c.font='12px Nunito,system-ui,sans-serif';c.fillStyle=p.mut;c.fillText(s<KID?'child':cw<58?`${Math.round(best.g[s*GL+NA]*100)}%`:`spends ${Math.round(best.g[s*GL+NA]*100)}%`,x+cw/2,bot+29,cw);c.textAlign='left';
   }
 }
 function axes(c,w,h,p,ticks,fmt,L0){
@@ -286,7 +292,7 @@ function drawLife(){
   if(!best)return waiting(c,w,h,p);
   const L0=34,R0=96,top=8,bot=h-22,X=a=>L0+(a-A0)/(A1-A0)*(w-L0-R0),Y=v=>bot-v/100*(bot-top);
   axes(c,w,h,p,[[0,Y(0)],[50,Y(50)],[100,Y(100)]].map(([v,y])=>[String(v),y]),0,L0);
-  c.fillStyle=p.mut;c.textAlign='center';for(const a of [18,30,40,50,60,70,80])c.fillText(a,X(a),h-8);c.textAlign='left';
+  c.fillStyle=p.mut;c.textAlign='center';for(const a of [0,20,40,60,80,100]){c.textAlign=a===100?'right':'center';c.fillText(a,X(a)+(a===100?6:0),h-8)}c.textAlign='left';
   const lines=[['h','Happiness','#ff7a45'],['he','Health','#1fa971'],['r','Relationships','#ec4899']];
   const ends=[];
   for(const [k,lab,col] of lines){
@@ -295,6 +301,7 @@ function drawLife(){
     c.stroke();ends.push([ly,lab,col,lx]);
   }
   ends.sort((a,b)=>a[0]-b[0]);for(let i=1;i<ends.length;i++)ends[i][0]=Math.max(ends[i][0],ends[i-1][0]+16);
+  for(let i=ends.length-1;i>=0;i--)ends[i][0]=Math.min(ends[i][0],(i===ends.length-1?bot-8:ends[i+1][0]-16));
   c.font='700 13px Nunito,system-ui,sans-serif';for(const [y,lab,col,x] of ends){c.fillStyle=col;c.fillText(lab,x+6,y)}
 }
 function drawMoney(){
@@ -303,7 +310,7 @@ function drawMoney(){
   const vals=best.cur.map(d=>d.w).filter(v=>v!=null),mx=Math.max(1000,...vals),mn=Math.min(0,...vals);
   const L0=52,top=8,bot=h-22,X=a=>L0+(a-A0)/(A1-A0)*(w-L0-8),Y=v=>bot-(v-mn)/(mx-mn)*(bot-top);
   axes(c,w,h,p,[[money(mx),Y(mx)],[money(0),Y(0)],...(Y(mn)-Y(0)>16?[[money(mn),Y(mn)]]:[])],0,L0);
-  c.fillStyle=p.mut;c.textAlign='center';for(const a of [18,30,40,50,60,70,80])c.fillText(a,X(a),h-8);c.textAlign='left';
+  c.fillStyle=p.mut;c.textAlign='center';for(const a of [0,20,40,60,80,100]){c.textAlign=a===100?'right':'center';c.fillText(a,X(a)+(a===100?6:0),h-8)}c.textAlign='left';
   c.beginPath();let lx=L0;best.cur.forEach((d,i)=>{if(d.w==null)return;const x=X(A0+i);i?c.lineTo(x,Y(d.w)):c.moveTo(x,Y(d.w));lx=x});
   c.strokeStyle='#e0a800';c.lineWidth=3;c.stroke();c.lineTo(lx,Y(0));c.lineTo(L0,Y(0));c.closePath();c.globalAlpha=.18;c.fillStyle='#e0a800';c.fill();c.globalAlpha=1;
 }
@@ -335,13 +342,15 @@ function barsHTML(rows){return rows.map(([lab,v,col,txt])=>`<div class="bar"><sp
 /* ---------- words ---------- */
 function summary(){
   if(!best)return`Generation ${gen}: every AI person is choosing completely at random.`;
-  const parts=[];let prev=null;
-  for(let s=0;s<ST;s++){
+  const parts=[];let prev=null,cut=ST;
+  for(let s=0;s<ST;s++)if(best.cur[STG[s][0]].alive<.25){cut=s;break}
+  for(let s=0;s<cut;s++){
     const t=split(best.g,s),i=t.indexOf(Math.max(...t)),name=ACT[i][0].toLowerCase();
     if(prev&&prev.name===name)prev.to=s;else parts.push(prev={name,from:s,to:s});
   }
   const txt=parts.map(q=>`${SL[q.from].split('–')[0]}–${SL[q.to].split('–')[1]}: mostly ${q.name}`).join(' · ');
   let s=`Its best plan right now: ${txt}.`;
+  if(cut<ST)s+=` Few of its lives reach ${STG[cut][0]}, so it has barely learned anything about life after that.`;
   if(since>=150)s+=` It hasn't found a better life in ${since} generations, so this is very close to the best life possible under these rules.`;
   else if(gen<30)s+=' It is still early, so expect this to change a lot.';
   return s;
@@ -350,6 +359,7 @@ function summary(){
 /* ---------- UI ---------- */
 const SPEEDS=[['Slow',30],['Normal',6],['Fast',1],['Max','max']];
 let speed=6,paused=false,tick=0,dirty=true;
+$('legend').innerHTML=ACT.map(([t,c])=>`<span><i style="background:${c}"></i>${t}</span>`).join('');
 $('speeds').innerHTML=SPEEDS.map(([t,v])=>`<button data-v="${v}">${t}</button>`).join('');
 $('presets').innerHTML=PRESETS.map(([t],i)=>`<button data-i="${i}">${t}</button>`).join('');
 $('sliders').innerHTML=STAT.map(([k,t])=>`<label class="sl" for="w-${k}"><span>${t}</span><input type="range" id="w-${k}" min="0" max="10" step="1"><output id="o-${k}"></output></label>`).join('');
@@ -385,7 +395,7 @@ $('liveBtn').addEventListener('click',()=>{
 function showYear(){
   const y=story.ser[story.i];
   $('stAge').textContent=y.age;
-  $('stInfo').textContent=[y.partner?'Has a partner':'Single',y.kids?`${y.kids} kid${y.kids>1?'s':''}`:'',`earned ${money(y.inc)} this year`].filter(Boolean).join(' · ');
+  $('stInfo').textContent=y.age<18?(y.age<5?'Little child':'At school'):[y.partner?'Has a partner':'Single',y.kids?`${y.kids} kid${y.kids>1?'s':''}`:'',`earned ${money(y.inc)} this year`].filter(Boolean).join(' · ');
   $('stMix').innerHTML=y.t.map((v,i)=>`<span title="${ACT[i][0]}" style="width:${v*100}%;background:${ACT[i][1]}"></span>`).join('');
   $('stBars').innerHTML=barsHTML([['Happiness',y.h,'#ff7a45'],['Health',y.health,'#1fa971'],['Relationships',y.rel,'#ec4899'],['Savings',clamp(25*Math.log10(1+Math.max(0,y.w)/1000),0,100),'#e0a800',money(y.w)]]);
   for(const e of y.ev){const li=document.createElement('li');li.innerHTML=`<b>${y.age}</b>`;li.append(e);$('feed').prepend(li)}
