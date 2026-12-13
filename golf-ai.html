@@ -105,12 +105,12 @@ button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
 
 <script>
 {
-const W=800,H=500,R=7,HR=12,MAXS=5,POP=40,ELITE=4,MAXV=18,WAIT=20,G=10;
+const W=800,H=500,R=7,HR=12,MAXS=5,POP=40,ELITE=4,MAXV=24,WAIT=20,G=10;
 const BORDER=[[0,0,W,20],[0,H-20,W,20],[0,0,20,H],[W-20,0,20,H]];
 const LEVELS=[
   {name:'Warm-up',start:[110,250],hole:[690,250],walls:[[400,60,26,90]],sand:[[300,300,120,80],[520,170,110,60]],water:[]},
-  {name:'The wall',start:[110,110],hole:[690,110],walls:[[385,20,30,350]],sand:[[540,190,90,60]],water:[[200,330,110,70]]},
-  {name:'Zig-zag',start:[120,90],hole:[690,400],walls:[[255,20,28,320],[515,160,28,320]],sand:[[330,390,110,60]],water:[[600,40,120,70]]}
+  {name:'The wall',start:[110,110],hole:[690,110],walls:[[385,20,30,350]],sand:[[560,300,90,60]],water:[[140,390,100,60]]},
+  {name:'Zig-zag',start:[100,420],hole:[690,90],walls:[[250,20,28,300],[520,190,28,290]],sand:[[330,390,110,60]],water:[[600,300,110,70]]}
 ];
 const $=id=>document.getElementById(id);
 const rnd=Math.random,clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
@@ -178,7 +178,7 @@ function step(b){
   }
   if(sp<0.06){b.vx=b.vy=0;b.state='stopped'}
 }
-function newBall(g,elite){return{g,elite,x:L.start[0],y:L.start[1],sx:0,sy:0,vx:0,vy:0,shot:0,state:'aim',frames:0,sf:0,wait:0,trail:[],shots:[]}}
+function newBall(g,elite){return{g,elite,x:L.start[0],y:L.start[1],sx:0,sy:0,vx:0,vy:0,shot:0,state:'aim',frames:0,sf:0,wait:0,trail:[],shots:[],ds:[]}}
 function tick(b){
   if(b.state==='in'||b.state==='done')return;
   if(b.state==='wait'){if(--b.wait>0)return;b.state='aim'}
@@ -189,10 +189,20 @@ function tick(b){
   }
   step(b);
   if(b.state==='roll'&&++b.sf>1500){b.vx=b.vy=0;b.state='stopped'}
-  if(b.state==='stopped'){if(b.shot>=MAXS)b.state='done';else{b.state='wait';b.wait=WAIT}}
+  if(b.state==='in')b.ds.push(0);
+  if(b.state==='stopped'){b.ds.push(dist(b.x,b.y));if(b.shot>=MAXS)b.state='done';else{b.state='wait';b.wait=WAIT}}
 }
 const finished=b=>b.state==='in'||b.state==='done';
-const cost=b=>b.state==='in'?b.shot+b.frames/1e5:MAXS+1+dist(b.x,b.y)/100;
+// score = what really happened (fewest shots wins; misses ranked by distance)
+const score=b=>b.state==='in'?b.shot+b.frames/1e5:MAXS+1+dist(b.x,b.y)/100;
+// learning cost = how promising the shots are: after each shot k, "k shots + one extra
+// shot for every 150px still to go". Getting close in 1 shot beats sinking it in 3,
+// so the bot keeps chasing shorter routes. b.k remembers which shot looked best.
+function cost(b){
+  let c=1e9;b.k=1;
+  b.ds.forEach((d,i)=>{const v=i+1+d/150+(d===0?b.frames/1e5:0);if(v<c){c=v;b.k=i+1}});
+  return c;
+}
 function simulate(g){
   const was=visual;visual=false;
   const b=newBall(g),path=[];let n=0;
@@ -205,14 +215,14 @@ const randGene=()=>[rnd()*Math.PI*2,0.15+rnd()*0.85];
 const randGenome=()=>Array.from({length:MAXS},randGene);
 function pick(s){let w=null;for(let i=0;i<3;i++){const c=s[(rnd()*s.length)|0];if(!w||c.c<w.c)w=c}return w}
 function evolve(sc){
-  const next=sc.slice(0,ELITE).map(s=>s.g.map(x=>x.slice()));
+  const next=[best.g.map(x=>x.slice()),...sc.slice(0,ELITE-1).map(s=>s.g.map(x=>x.slice()))];
   for(let i=0;i<3;i++)next.push(randGenome());
   while(next.length<POP){
     const a=pick(sc),b=pick(sc);
     const child=rnd()<.5?a.g.map(x=>x.slice()):a.g.map((gene,i)=>(rnd()<.5?gene:b.g[i]).slice());
-    const s=[1,0.2,0.04,0.01][(rnd()*4)|0],used=a.b.shot,m=rnd();
+    const s=[1,0.2,0.04,0.01][(rnd()*4)|0],used=a.b.k,m=rnd();
     const tweak=gene=>{gene[0]+=gauss()*0.6*s;gene[1]=clamp(gene[1]+gauss()*0.2*s,0.05,1)};
-    if(m<.45)tweak(child[used-1]);                    // adjust the final shot
+    if(m<.45)tweak(child[used-1]);                    // adjust its most promising shot
     else if(m<.75)tweak(child[(rnd()*used)|0]);       // adjust one shot it took
     else child.forEach(g=>{if(rnd()<.35)tweak(g)});   // adjust several
     if(rnd()<.1){const r=randGene(),k=Math.min(used,MAXS-1);child[k][0]=r[0];child[k][1]=r[1]}
@@ -222,20 +232,22 @@ function evolve(sc){
 }
 function startGen(){balls=pop.map((g,i)=>newBall(g,gen>1&&i<ELITE))}
 function endGen(){
-  const sc=balls.map(b=>({g:b.g,c:cost(b),b})).sort((a,c)=>a.c-c.c),top=sc[0];
+  const sc=balls.map(b=>({g:b.g,c:cost(b),r:score(b),b})).sort((a,c)=>a.c-c.c);
+  const top=balls.map(b=>({g:b.g,r:score(b),b})).sort((a,c)=>a.r-c.r)[0];
   const holed=balls.filter(b=>b.state==='in').length;
+  for(const b of balls)if(b.ds.length)first=Math.min(first,b.ds[0]);
   hist.push({n:holed,s:top.b.state==='in'?top.b.shot:MAXS+1});
   if(hist.length>300)hist.shift();
-  if(!best||top.c<best.c-0.005){
+  if(!best||top.r<best.r-0.005){
     const wasOne=best&&best.shots===1;
-    best={g:top.g.map(x=>x.slice()),c:top.c,shots:top.b.state==='in'?top.b.shot:0,d:Math.round(dist(top.b.x,top.b.y))};
+    best={g:top.g.map(x=>x.slice()),r:top.r,shots:top.b.state==='in'?top.b.shot:0,d:Math.round(dist(top.b.x,top.b.y))};
     best.path=simulate(best.g).path;sinceBetter=0;
     if(best.shots===1&&!wasOne)celebrate();
-  }else{sinceBetter++;if(top.c<best.c){best.c=top.c;best.g=top.g.map(x=>x.slice());best.path=simulate(best.g).path}}
+  }else{sinceBetter++;if(top.r<best.r){best.r=top.r;best.g=top.g.map(x=>x.slice());best.path=simulate(best.g).path}}
   lastIn=holed;
   pop=evolve(sc);gen++;startGen();
 }
-let lastIn=0;
+let lastIn=0,first=1e9;
 function runGenFast(){visual=false;let n=0;while(!balls.every(finished)&&n++<40000)balls.forEach(tick);endGen()}
 
 /* ---------- drawing ---------- */
@@ -321,7 +333,7 @@ function setPressed(){
 function load(i){
   lvl=i;const d=LEVELS[i];L={...d,all:[...BORDER,...d.walls]};
   field=buildField();buildCourse();
-  gen=1;best=null;hist=[];sinceBetter=0;lastIn=0;fx=[];mode='train';replay=null;
+  gen=1;best=null;hist=[];sinceBetter=0;lastIn=0;first=1e9;fx=[];mode='train';replay=null;
   pop=Array.from({length:POP},randGenome);startGen();setPressed();updateUI();
 }
 function celebrate(){const b=$('banner');b.classList.add('on');setTimeout(()=>b.classList.remove('on'),2600)}
@@ -338,7 +350,7 @@ function updateUI(){
   else if(!best)s='Round 1: the bot has no idea yet, so every ball shoots in a random direction.';
   else if(!best.shots)s=`No ball has gone in yet. The closest stopped ${best.d}px away (counting the way round the walls). The next round copies its shots and tweaks them.`;
   else if(best.shots===1)s=`Hole in one! That's the best possible score. Now more of the balls are copying it: ${lastIn} of ${POP} went in last round.`;
-  else s=`Best so far: in the hole in ${best.shots} shots. Now it's hunting for a way with fewer.`+(sinceBetter>=40?` It hasn't beaten that in ${sinceBetter} rounds, so ${best.shots} shots may be the best it can do here.`:'');
+  else s=`Best so far: in the hole in ${best.shots} shots. Its best single shot stops ${Math.round(first)}px from the hole, and it's working on turning that into a hole in one.`+(sinceBetter>=60?` A hole in one is possible here, but the route is narrow, so this can take hundreds of rounds. Try Max speed.`:'');
   $('status').textContent=s;
   chart($('c1'),hist.map(h=>h.n),POP,'#e5412f',[[0,'0'],[20,'20'],[40,'40']]);
   chart($('c2'),hist.map(h=>h.s),MAXS+1,'#c8961c',[[1,'1'],[3,'3'],[5,'5'],[6,'miss']]);
@@ -381,7 +393,7 @@ function frame(){
 }
 load(0);
 requestAnimationFrame(frame);
-window.__golf={get best(){return best},get gen(){return gen},runGenFast,load};
+
 }
 </script>
 </body>
